@@ -124,6 +124,9 @@ type
       gp_virtualPositions : array of gp_virtualportfoliopositionStruct;                                         // Массив виртуальных позиций портфеля
       gp_dailyYield : double;                                                                                   // Рассчитанная доходность портфеля за день в рублях
       gp_dailyYieldRelative : double;                                                                           // Относительная доходность в день в %
+      gp_totalAmountDfa : MoneyStruct;                                                                          // Общая стоимость смарт-активов в портфеле в рублях
+      gp_totalVarMargin : MoneyStruct;                                                                          // Общая вариационная маржа
+      gp_totalVarMarginSettled : MoneyStruct;                                                                   // Общая вариационная маржа от расчетной цены или от цены закрытия позиции
       gp_error_code : int64;                                                                                    // Уникальный идентификатор ошибки
       gp_error_message : string;                                                                                // Пользовательское сообщение об ошибке
       gp_error_description : int64;                                                                             // Код ошибки
@@ -489,6 +492,7 @@ type
    end;
    gc_response = record                                                                                         // Ответ для GetCandles
       gc_candles : array of gc_candlesStruct;                                                                   // Массив свечей
+      gc_priceCurrency : string;                                                                                // Валюта цены
       gc_error_code : int64;                                                                                    // Уникальный идентификатор ошибки
       gc_error_message : string;                                                                                // Пользовательское сообщение об ошибке
       gc_error_description : int64;                                                                             // Код ошибки
@@ -521,6 +525,7 @@ type
       gob_closePriceTs : string;                                                                                // Время получения цены закрытия
       gob_orderbookTs : string;                                                                                 // Время формирования стакана на бирже
       gob_instrumentUid : string;                                                                               // UID инструмента
+      gob_priceCurrency : string;                                                                               // Валюта цены
       gob_minask : gob_asksStruct;                                                                              // Верхняя величина спреда - минимальная цена на продажу и количество лотов
       gob_maxbid : gob_bidsStruct;                                                                              // Нижняя величина спреда - максимальная цена на покупку и количество лотов
       gob_error_code : int64;                                                                                   // Уникальный идентификатор ошибки
@@ -658,6 +663,14 @@ type
       b_logoBaseColor : string;                                                                                 // Цвет бренда в формате #000000...#ffffff
       b_textColor : string;                                                                                     // Цвет текста для цвета логотипа бренда в формате #000000...#ffffff
    end;
+   b_ratingsStruct = record
+      b_agencyName : string;                                                                                    // Название рейтингового агентства
+      b_ratingLevel : string;                                                                                   // Рейтинг
+      b_ratingDate : string;                                                                                    // Дата выставления рейтинга
+      b_forecast : string;                                                                                      // Прогноз
+      b_isUnderWatch : boolean;                                                                                 // Признак нахождения под наблюдением
+   end;
+
    b_instrumentsStruct = record
       b_ticker : string;                                                                                        // Тикер инструмента
       b_classCode : string;                                                                                     // Класс-код (секция торгов)
@@ -715,6 +728,7 @@ type
       b_callDate : string;                                                                                      // Дата погашения облигации (оферта?)
       b_dlongClient : double;                                                                                   // Ставка риска в лонг, с учетом текущего уровня риска портфеля клиента
       b_dshortClient : double;                                                                                  // Ставка риска в шорт, с учетом текущего уровня риска портфеля клиента
+      b_ratings : array of b_ratingsStruct;                                                                     // Массив рейтингов
    end;
    b_response = record                                                                                          // Ответ для Bonds
       b_instruments : array of b_instrumentsStruct;                                                             // Массив облигаций
@@ -1186,6 +1200,7 @@ type
 
    glt_response = record                                                                                        // Ответ для GetLastTrades
       glt_trades : array of glt_tradesStruct;                                                                   // Массив сделок
+      glt_priceCurrency : string;                                                                               // Валюта цены
       glt_error_code : int64;                                                                                   // Уникальный идентификатор ошибки
       glt_error_message : string;                                                                               // Пользовательское сообщение об ошибке
       glt_error_description : int64;                                                                            // Код ошибки
@@ -2739,12 +2754,18 @@ type
       gmv_value : double;                                                                                       // Значение
       gmv_time : string;                                                                                        // Дата и время
    end;
-
+   gmv_statisticStruct = record
+      gmv_interestedCount : int64;                                                                              // Количество человек, просматривающих инструмент
+      gmv_tradedCount : int64;                                                                                  // Количество человек, торгующих инструментом
+      gmv_time : string;                                                                                        // Дата и время актуализации данных
+   end;
    gmv_instrumentsStruct = record
       gmv_instrumentUid : string;                                                                               // Идентификатор инструмента
       gmv_values : array of gmv_valuesStruct;                                                                   // Массив параметров инструмента
       gmv_ticker : string;                                                                                      // Тикер инструмента
       gmv_classCode : string;                                                                                   // Класс-код (секция торгов)
+      gmv_statistic : gmv_statisticStruct;                                                                      // Дополнительная информация
+      gmv_priceCurrency : string;                                                                               // Валюта цены
    end;
 
    gmv_response = record                                                                                        // Ответ для GetMarketValues
@@ -3296,6 +3317,18 @@ begin
             gp_output.gp_totalAmountSp.moneyval := UnitsNanoToDouble(JSN.FindPath('totalAmountSp.units').AsInt64 , JSN.FindPath('totalAmountSp.nano').AsInt64);
             gp_output.gp_totalAmountSp.currency := JSN.FindPath('totalAmountSp.currency').AsString;
             gp_output.gp_dailyYieldRelative := UnitsNanoToDouble(JSN.FindPath('dailyYieldRelative.units').AsInt64 , JSN.FindPath('dailyYieldRelative.nano').AsInt64);
+            if (JSN.FindPath('totalAmountDfa')) <> nil then begin
+               gp_output.gp_totalAmountDfa.moneyval := UnitsNanoToDouble(JSN.FindPath('totalAmountDfa.units').AsInt64 , JSN.FindPath('totalAmountDfa.nano').AsInt64);
+               gp_output.gp_totalAmountDfa.currency := JSN.FindPath('totalAmountDfa.currency').AsString;
+            end;
+            if (JSN.FindPath('totalVarMargin')) <> nil then begin
+               gp_output.gp_totalVarMargin.moneyval := UnitsNanoToDouble(JSN.FindPath('totalVarMargin.units').AsInt64 , JSN.FindPath('totalVarMargin.nano').AsInt64);
+               gp_output.gp_totalVarMargin.currency := JSN.FindPath('totalVarMargin.currency').AsString;
+            end;
+            if (JSN.FindPath('totalVarMarginSettled')) <> nil then begin
+               gp_output.gp_totalVarMarginSettled.moneyval := UnitsNanoToDouble(JSN.FindPath('totalVarMarginSettled.units').AsInt64 , JSN.FindPath('totalVarMarginSettled.nano').AsInt64);
+               gp_output.gp_totalVarMarginSettled.currency := JSN.FindPath('totalVarMarginSettled.currency').AsString;
+            end;
 
             i := 0;
             j := 0;
@@ -3539,7 +3572,7 @@ var
    endpoint_url, json_output_struct, json_request : string;
    Client: TFPHttpClient;
    Response: TStringStream;
-   status_code, bonds_count, tests_count, i, j : int64;
+   status_code, bonds_count, tests_count, ratings_count, i, j, k : int64;
    json_base : TJSONObject;
 
 begin
@@ -3684,6 +3717,27 @@ begin
                   b_output.b_instruments[i].b_requiredTests[j] := JSN.FindPath('instruments[' + inttostr(i) + '].requiredTests[' + inttostr(j) + ']').AsString;
                   inc(j);
                end;
+
+               json_output_array := TJSONArray(JSN.FindPath('instruments[' + inttostr(i) + '].ratings'));
+               ratings_count := json_output_array.Count;
+               SetLength(b_output.b_instruments[i].b_ratings, ratings_count);
+               k := 0;
+
+               while k < ratings_count do  begin
+                  if JSN.FindPath('instruments[' + inttostr(i) + '].ratings[' + inttostr(k) + '].agencyName') <> nil then
+                     b_output.b_instruments[i].b_ratings[k].b_agencyName := JSN.FindPath('instruments[' + inttostr(i) + '].ratings[' + inttostr(k) + '].agencyName').AsString;
+                  if JSN.FindPath('instruments[' + inttostr(i) + '].ratings[' + inttostr(k) + '].ratingLevel') <> nil then
+                     b_output.b_instruments[i].b_ratings[k].b_ratingLevel := JSN.FindPath('instruments[' + inttostr(i) + '].ratings[' + inttostr(k) + '].ratingLevel').AsString;
+                  if JSN.FindPath('instruments[' + inttostr(i) + '].ratings[' + inttostr(k) + '].ratingDate') <> nil then
+                     b_output.b_instruments[i].b_ratings[k].b_ratingDate := JSN.FindPath('instruments[' + inttostr(i) + '].ratings[' + inttostr(k) + '].ratingDate').AsString;
+                  if JSN.FindPath('instruments[' + inttostr(i) + '].ratings[' + inttostr(k) + '].forecast') <> nil then
+                     b_output.b_instruments[i].b_ratings[k].b_forecast := JSN.FindPath('instruments[' + inttostr(i) + '].ratings[' + inttostr(k) + '].forecast').AsString;
+                  if JSN.FindPath('instruments[' + inttostr(i) + '].ratings[' + inttostr(k) + '].isUnderWatch') <> nil then
+                     b_output.b_instruments[i].b_ratings[k].b_isUnderWatch := JSN.FindPath('instruments[' + inttostr(i) + '].ratings[' + inttostr(k) + '].isUnderWatch').AsBoolean;
+                  inc(k);
+               end;
+
+
                inc(i);
             end;
          end;
@@ -4253,7 +4307,7 @@ var
    endpoint_url, json_output_struct, json_request : string;
    Client: TFPHttpClient;
    Response: TStringStream;
-   status_code, tests_count, i : int64;
+   status_code, tests_count, ratings_count, i, j : int64;
    json_base : TJSONObject;
 
 begin
@@ -4393,6 +4447,21 @@ begin
                bb_output.bb_instrument.b_requiredTests[i] := JSN.FindPath('instrument.requiredTests[' + inttostr(i) + ']').AsString;
                inc(i);
             end;
+
+            json_output_array := TJSONArray(JSN.FindPath('instrument.ratings'));
+            ratings_count := json_output_array.Count;
+            SetLength(bb_output.bb_instrument.b_ratings, ratings_count);
+            j := 0;
+
+            while j < ratings_count do  begin
+               bb_output.bb_instrument.b_ratings[j].b_agencyName := JSN.FindPath('instrument.ratings[' + inttostr(j) + '].agencyName').AsString;
+               bb_output.bb_instrument.b_ratings[j].b_ratingLevel := JSN.FindPath('instrument.ratings[' + inttostr(j) + '].ratingLevel').AsString;
+               bb_output.bb_instrument.b_ratings[j].b_ratingDate := JSN.FindPath('instrument.ratings[' + inttostr(j) + '].ratingDate').AsString;
+               bb_output.bb_instrument.b_ratings[j].b_forecast := JSN.FindPath('instrument.ratings[' + inttostr(j) + '].forecast').AsString;
+               bb_output.bb_instrument.b_ratings[j].b_isUnderWatch := JSN.FindPath('instrument.ratings[' + inttostr(j) + '].isUnderWatch').AsBoolean;
+               inc(j);
+            end;
+
          end;
       end;
    finally
@@ -5050,6 +5119,7 @@ begin
                   gc_output.gc_candles[i].gc_volumeSell := JSN.FindPath('candles[' + inttostr(i) + '].volumeSell').AsString;
                inc(i);
             end;
+            gc_output.gc_priceCurrency := JSN.FindPath('priceCurrency').AsString;
          end;
       end;
    finally
@@ -5163,6 +5233,7 @@ begin
             gob_output.gob_closePriceTs := JSN.FindPath('closePriceTs').AsString;
             gob_output.gob_orderbookTs := JSN.FindPath('orderbookTs').AsString;
             gob_output.gob_instrumentUid := JSN.FindPath('instrumentUid').AsString;
+            gob_output.gob_priceCurrency := JSN.FindPath('priceCurrency').AsString;
          end;
       end;
    finally
@@ -6780,6 +6851,7 @@ begin
                glt_output.glt_trades[i].glt_classCode := JSN.FindPath('trades[' + inttostr(i) + '].classCode').AsString;
                inc(i);
             end;
+            glt_output.glt_priceCurrency := JSN.FindPath('priceCurrency').AsString;
          end;
       end;
    finally
@@ -11525,6 +11597,10 @@ begin
 
                gmv_output.gmv_instruments[k].gmv_ticker := JSN.FindPath('instruments[' + inttostr(k) + '].ticker').AsString;
                gmv_output.gmv_instruments[k].gmv_classCode := JSN.FindPath('instruments[' + inttostr(k) + '].classCode').AsString;
+               gmv_output.gmv_instruments[k].gmv_priceCurrency := JSN.FindPath('instruments[' + inttostr(k) + '].priceCurrency').AsString;
+               gmv_output.gmv_instruments[k].gmv_statistic.gmv_interestedCount := JSN.FindPath('instruments[' + inttostr(k) + '].statistic.interestedCount').AsInt64;
+               gmv_output.gmv_instruments[k].gmv_statistic.gmv_tradedCount := JSN.FindPath('instruments[' + inttostr(k) + '].statistic.tradedCount').AsInt64;
+               gmv_output.gmv_instruments[k].gmv_statistic.gmv_time := JSN.FindPath('instruments[' + inttostr(k) + '].statistic.time').AsString;
                inc(k);
             end;
          end;
