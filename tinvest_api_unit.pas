@@ -162,7 +162,7 @@ type
    end;
    gobc_childOperationsStruct = record
       gobc_instrumentUid : string;                                                                              // Уникальный идентификатор инструмента
-      gobc_payment : double;                                                                                    // Сумма операции
+      gobc_payment : MoneyStruct;                                                                               // Сумма операции
    end;
 
    gobc_itemsStruct = record
@@ -195,6 +195,7 @@ type
       gobc_tradesInfo : array of gobc_tradesStruct;                                                             // Массив с информацией о сделках
       gobc_assetUid : string;                                                                                   // Идентификатор актива
       gobc_childOperations : array of gobc_childOperationsStruct;                                               // Массив дочерних операций
+      gobc_clientInfo : string;                                                                                 // Информация о заявке
 
    end;
    gobc_response = record                                                                                       // Ответ для GetOperationsByCursor
@@ -221,6 +222,7 @@ type
       po_timeInForce : string;                                                                                  // Алгоритм исполнения поручения, применяется только к лимитной заявке [TIME_IN_FORCE_DAY, TIME_IN_FORCE_FILL_AND_KILL, TIME_IN_FORCE_FILL_OR_KILL]
       po_priceType : string;                                                                                    // Тип цены [PRICE_TYPE_POINT, PRICE_TYPE_CURRENCY]
       po_confirmMarginTrade : boolean;                                                                          // Согласие на выставление заявки, которая может привести к непокрытой позиции, по умолчанию false
+      po_clientInfo : string;                                                                                   // Информация о заявке в формате UUID
       po_is_sandbox_flag : boolean;                                                                             // флаг работы в контуре песочницы
    end;
    po_responseMetadataStruct = record
@@ -315,6 +317,25 @@ type
       co_x_tracking_id : string;                                                                                // grpc-metadata-x-tracking-id для служебных целей
    end;
 
+   // Структуры для процедуры CancelOrders
+   cos_request = record
+      cos_token : string;                                                                                       // Токен
+      cos_accountId : string;                                                                                   // Номер счета
+      cos_idempotencyKey : string;                                                                              // Идентификатор запроса выставления поручения для целей идемпотентности в формате UID. Максимальная длина 36 символов
+      cos_instrumentIds : array of string;                                                                      // Массив идентификаторов инструментов. Принимает значение figi, instrument_uid или ticker + '_' + class_code. Не более 10 элементов в массиве
+      cos_direction : string;                                                                                   // Направление операции [ORDER_DIRECTION_UNSPECIFIED, ORDER_DIRECTION_BUY, ORDER_DIRECTION_SELL]
+      cos_orderId : array of string;                                                                            // Массив идентификаторов заявок в формате UID. Не более 10 элементов в массиве
+      cos_orderIdType : string;                                                                                 // Тип идентификатора заявки [ORDER_ID_TYPE_EXCHANGE, ORDER_ID_TYPE_REQUEST]
+   end;
+
+   cos_response = record
+      cos_orderRequestId : string;                                                                              // Идентификатор ключа идемпотентности, переданный клиентом, в формате UID. Максимальная длина 36 символов
+      cos_error_code : int64;                                                                                   // Уникальный идентификатор ошибки
+      cos_error_message : string;                                                                               // Пользовательское сообщение об ошибке
+      cos_error_description : int64;                                                                            // Код ошибки
+      cos_x_tracking_id : string;                                                                               // grpc-metadata-x-tracking-id для служебных целей
+   end;
+
    // Структуры для процедуры GetMaxLots
    gml_request = record                                                                                         // Запрос для GetMaxLots
       gml_token : string;                                                                                       // Токен
@@ -387,6 +408,9 @@ type
       gos_orderDate : string;                                                                                   // Дата и время выставления заявки в часовом поясе UTC
       gos_instrumentUid : string;                                                                               // UID идентификатор инструмента
       gos_orderRequestId : string;                                                                              // Идентификатор ключа идемпотентности, переданный клиентом, в формате UID. Максимальная длина — 36 символов
+      gos_ticker : string;                                                                                      // Тикер инструмента
+      gos_classCode : string;                                                                                   // Класс-код (секция торгов)
+      gos_clientInfo : string;                                                                                  // Информация о заявке
       gos_error_code : int64;                                                                                   // Уникальный идентификатор ошибки
       gos_error_message : string;                                                                               // Пользовательское сообщение об ошибке
       gos_error_description : int64;                                                                            // Код ошибки
@@ -394,9 +418,16 @@ type
    end;
 
    // Структуры для процедуры GetOrders
+   go_advancedFiltersStruct = record
+      go_from : string;                                                                                         // Дата и время, начиная с которой нужно получить информацию в часовом поясе UTC. Параметр применим только к ордерам, созданным сегодня
+      go_to : string;                                                                                           // Дата и время, до которой нужно получить информацию в часовом поясе UTC. Параметр применим только к ордерам, созданным сегодня
+      go_executionStatus : string;                                                                              // Статусы заявок [EXECUTION_REPORT_STATUS_UNSPECIFIED, EXECUTION_REPORT_STATUS_FILL, EXECUTION_REPORT_STATUS_REJECTED, EXECUTION_REPORT_STATUS_CANCELLED, EXECUTION_REPORT_STATUS_NEW, EXECUTION_REPORT_STATUS_PARTIALLYFILL]
+   end;
+
    go_request = record                                                                                          // Запрос для GetOrders
       go_token : string;                                                                                        // Токен
       go_accountId : string;                                                                                    // Номер счета
+      go_advancedFilters : go_advancedFiltersStruct;                                                            // Дополнительные фильтры
       go_is_sandbox_flag : boolean;                                                                             // флаг работы в контуре песочницы
    end;
    go_stagesStruct = record
@@ -425,6 +456,9 @@ type
       go_orderDate : string;                                                                                    // Дата и время выставления заявки в часовом поясе UTC
       go_instrumentUid : string;                                                                                // UID идентификатор инструмента
       go_orderRequestId : string;                                                                               // Идентификатор ключа идемпотентности, переданный клиентом, в формате UID. Максимальная длина — 36 символов
+      go_ticker : string;                                                                                       // Тикер инструмента
+      go_classCode : string;                                                                                    // Класс-код (секция торгов)
+      go_clientInfo : string;                                                                                   // Информация о заявке
    end;
    go_response = record                                                                                         // Ответ для GetOrders
       go_orders : array of go_ordersStruct;                                                                     // Массив активных заявок
@@ -669,6 +703,7 @@ type
       b_ratingDate : string;                                                                                    // Дата выставления рейтинга
       b_forecast : string;                                                                                      // Прогноз
       b_isUnderWatch : boolean;                                                                                 // Признак нахождения под наблюдением
+      b_pressReleaseLink : string;                                                                              // Ссылка на пресс-релиз рейтингового агентства
    end;
 
    b_instrumentsStruct = record
@@ -720,12 +755,15 @@ type
       b_blockedTcaFlag : boolean;                                                                               // Флаг заблокированного ТКС
       b_subordinatedFlag : boolean;                                                                             // Признак субординированной облигации
       b_liquidityFlag : boolean;                                                                                // Флаг достаточной ликвидности
+      b_indexedNominalFlag : boolean;                                                                           // Признак облигации с индексируемым номиналом
       b_first1minCandleDate : string;                                                                           // Дата первой минутной свечи
       b_first1dayCandleDate : string;                                                                           // Дата первой дневной свечи
       b_riskLevel : string;                                                                                     // Уровень риска облигации
       b_brand : b_brandStruct;                                                                                  // Информация о бренде
       b_bondType : string;                                                                                      // Тип облигации [BOND_TYPE_REPLACED]
       b_callDate : string;                                                                                      // Дата погашения облигации (оферта?)
+      b_baseTypeName : string;                                                                                  // Название базового индикатора для облигаций с индексируемым номиналом
+      b_rateSpreadPct : double;                                                                                 // Спред актуального купона к базовому индикатору, в процентах
       b_dlongClient : double;                                                                                   // Ставка риска в лонг, с учетом текущего уровня риска портфеля клиента
       b_dshortClient : double;                                                                                  // Ставка риска в шорт, с учетом текущего уровня риска портфеля клиента
       b_ratings : array of b_ratingsStruct;                                                                     // Массив рейтингов
@@ -1008,6 +1046,7 @@ type
       pso_orderId : string;                                                                                     // Идентификатор запроса выставления поручения для целей идемпотентности в формате UID. Максимальная длина — 36 символов
       pso_confirmMarginTrade : boolean;                                                                         // Согласие на выставление заявки, которая может привести к непокрытой позиции, по умолчанию false
       pso_instantExecution : boolean;                                                                           // Признак необходимости моментальной активации, используется только для трейлинг-стопа
+      pso_keepOnPositionClose : boolean;                                                                        // Признак оставлять заявку при закрытии позиции
       pso_is_sandbox_flag : boolean;                                                                            // флаг работы в контуре песочницы
    end;
    pso_responseMetadataStruct = record
@@ -1056,6 +1095,10 @@ type
       gso_status : string;                                                                                      // Статус стоп-заявки [STOP_ORDER_STATUS_ALL, STOP_ORDER_STATUS_ACTIVE, STOP_ORDER_STATUS_EXECUTED, STOP_ORDER_STATUS_CANCELED, STOP_ORDER_STATUS_EXPIRED]
       gso_exchangeOrderType : string;                                                                           // Тип выставляемой заявки [EXCHANGE_ORDER_TYPE_MARKET, EXCHANGE_ORDER_TYPE_LIMIT]
       gso_exchangeOrderId : string;                                                                             // Идентификатор биржевой заявки
+      gso_ticker : string;                                                                                      // Тикер инструмента
+      gso_classCode : string;                                                                                   // Класс-код (секция торгов)
+      gso_instantExecution : boolean;                                                                           // Признак необходимости моментальной активации, используется только для трейлинг-стопа
+      gso_keepOnPositionClose : boolean;                                                                        // Признак оставлять заявку при закрытии позиции
    end;
    gso_response = record                                                                                        // Ответ для GetStopOrders
       gso_stopOrders : array of gso_stopOrdersStruct;                                                           // Массив стоп-заявок по счету
@@ -1431,6 +1474,7 @@ type
       poa_timeInForce : string;                                                                                 // Алгоритм исполнения поручения, применяется только к лимитной заявке [TIME_IN_FORCE_DAY, TIME_IN_FORCE_FILL_AND_KILL, TIME_IN_FORCE_FILL_OR_KILL]
       poa_priceType : string;                                                                                   // Тип цены [PRICE_TYPE_POINT, PRICE_TYPE_CURRENCY]
       poa_confirmMarginTrade : boolean;                                                                         // Согласие на выставление заявки, которая может привести к непокрытой позиции, по умолчанию false
+      poa_clientInfo : string;                                                                                  // Информация о заявке
       poa_is_sandbox_flag : boolean;                                                                            // флаг работы в контуре песочницы
    end;
 
@@ -2895,6 +2939,7 @@ type
 
    // Структуры для процедуры Dfas
    d_request = record                                                                                           // Запрос для Dfas
+      d_instrumentStatus : string;                                                                              // Статус запрашиваемых инструментов [INSTRUMENT_STATUS_UNSPECIFIED, INSTRUMENT_STATUS_BASE, INSTRUMENT_STATUS_ALL]
       d_token : string;                                                                                         // Токен
    end;
 
@@ -3015,6 +3060,7 @@ procedure GetWithdrawLimits (gwl_input : gwl_request; out gwl_output : gwl_respo
 
 {OrdersService}
 procedure CancelOrder (co_input : co_request; out co_output : co_response);                                     // отменить заявку
+procedure CancelOrders (cos_input : cos_request; out cos_output : cos_response);                                // массовая отмена заявок
 procedure GetMaxLots (gml_input : gml_request; out gml_output : gml_response);                                  // расчет количества доступных для покупки/продажи лотов
 procedure GetOrderPrice (gop_input : gop_request; out gop_output : gop_response);                               // получить предварительную стоимость для лимитной заявки
 procedure GetOrderState (gos_input : gos_request; out gos_output : gos_response);                               // получить статус торгового поручения
@@ -3063,7 +3109,7 @@ var
 
 function UnitsNanoToDouble(int_units, int_nano : int64) : double; inline;
 begin
-   result := int_units + int_nano/1000000000;
+   result := int_units + int_nano / 1000000000;
 end;
 
 function ParseHeaders(const HeaderString: string): http_headers;
@@ -3116,27 +3162,27 @@ end;
 
 function AdjustPriceToStep(const APrice, AStep: Extended): priceparts;
 const
-  SCALE: Int64 = 1000000000;
+   SCALE: Int64 = 1000000000;
 
 var
-  ScaledPrice, ScaledStep, AdjustedAbs, Sign: Int64;
+   ScaledPrice, ScaledStep, AdjustedAbs, Sign: Int64;
 begin
-  if AStep <= 0.0 then begin
-    Result.units_part := 0;
-    Result.nano_part := 0;
-    exit;
-  end;
+   if AStep <= 0.0 then begin
+      Result.units_part := 0;
+     Result.nano_part := 0;
+     exit;
+   end;
 
-  Sign := 1;
-  if APrice < 0.0 then Sign := -1;
+   Sign := 1;
+   if APrice < 0.0 then Sign := -1;
 
-  ScaledPrice := Trunc(Abs(APrice) * SCALE + 0.5);
-  ScaledStep := Trunc(AStep * SCALE + 0.5);
+   ScaledPrice := Trunc(Abs(APrice) * SCALE + 0.5);
+   ScaledStep := Trunc(AStep * SCALE + 0.5);
 
-  AdjustedAbs := ((ScaledPrice + (ScaledStep shr 1)) div ScaledStep) * ScaledStep;
+   AdjustedAbs := ((ScaledPrice + (ScaledStep shr 1)) div ScaledStep) * ScaledStep;
 
-  Result.units_part := (AdjustedAbs div SCALE) * Sign;
-  Result.nano_part := (AdjustedAbs mod SCALE) * Sign;
+   Result.units_part := (AdjustedAbs div SCALE) * Sign;
+   Result.nano_part := (AdjustedAbs mod SCALE) * Sign;
 end;
 
 procedure GetAccounts(ga_input : ga_request; out ga_output : ga_response);
@@ -3519,6 +3565,7 @@ begin
                   gobc_output.gobc_items[i].gobc_cancelDateTime := JSN.FindPath('items[' + inttostr(i) + '].cancelDateTime').AsString;
                gobc_output.gobc_items[i].gobc_cancelReason := JSN.FindPath('items[' + inttostr(i) + '].cancelReason').AsString;
                gobc_output.gobc_items[i].gobc_assetUid := JSN.FindPath('items[' + inttostr(i) + '].assetUid').AsString;
+               gobc_output.gobc_items[i].gobc_clientInfo := JSN.FindPath('items[' + inttostr(i) + '].clientInfo').AsString;
 
                if JSN.FindPath('items[' + inttostr(i) + '].tradesInfo.trades') <> nil then begin
                   json_output_array := TJSONArray(JSN.FindPath('items[' + inttostr(i) + '].tradesInfo.trades'));
@@ -3548,7 +3595,8 @@ begin
 
                   while j < child_count do  begin
                      gobc_output.gobc_items[i].gobc_childOperations[j].gobc_instrumentUid := JSN.FindPath('items[' + inttostr(i) + '].childOperations[' + inttostr(j) + '].instrumentUid').AsString;
-                     gobc_output.gobc_items[i].gobc_childOperations[j].gobc_payment := UnitsNanoToDouble(JSN.FindPath('items[' + inttostr(i) + '].childOperations[' + inttostr(j) + '].payment.units').AsInt64 , JSN.FindPath('items[' + inttostr(i) + '].childOperations[' + inttostr(j) + '].payment.nano').AsInt64);
+                     gobc_output.gobc_items[i].gobc_childOperations[j].gobc_payment.moneyval := UnitsNanoToDouble(JSN.FindPath('items[' + inttostr(i) + '].childOperations[' + inttostr(j) + '].payment.units').AsInt64 , JSN.FindPath('items[' + inttostr(i) + '].childOperations[' + inttostr(j) + '].payment.nano').AsInt64);
+                     gobc_output.gobc_items[i].gobc_childOperations[j].gobc_payment.currency := JSN.FindPath('items[' + inttostr(i) + '].childOperations[' + inttostr(j) + '].payment.currency').AsString;
                      inc(j);
                   end;
                end;
@@ -3692,6 +3740,7 @@ begin
                b_output.b_instruments[i].b_blockedTcaFlag := JSN.FindPath('instruments[' + inttostr(i) + '].blockedTcaFlag').AsBoolean;
                b_output.b_instruments[i].b_subordinatedFlag := JSN.FindPath('instruments[' + inttostr(i) + '].subordinatedFlag').AsBoolean;
                b_output.b_instruments[i].b_liquidityFlag := JSN.FindPath('instruments[' + inttostr(i) + '].liquidityFlag').AsBoolean;
+               b_output.b_instruments[i].b_indexedNominalFlag := JSN.FindPath('instruments[' + inttostr(i) + '].indexedNominalFlag').AsBoolean;
                if JSN.FindPath('instruments[' + inttostr(i) + '].first1minCandleDate') <> nil then
                   b_output.b_instruments[i].b_first1minCandleDate := JSN.FindPath('instruments[' + inttostr(i) + '].first1minCandleDate').AsString;
                if JSN.FindPath('instruments[' + inttostr(i) + '].first1dayCandleDate') <> nil then
@@ -3703,6 +3752,11 @@ begin
                b_output.b_instruments[i].b_bondType := JSN.FindPath('instruments[' + inttostr(i) + '].bondType').AsString;
                if JSN.FindPath('instruments[' + inttostr(i) + '].callDate') <> nil then
                   b_output.b_instruments[i].b_callDate := JSN.FindPath('instruments[' + inttostr(i) + '].callDate').AsString;
+               if JSN.FindPath('instruments[' + inttostr(i) + '].baseTypeName') <> nil then
+                  b_output.b_instruments[i].b_baseTypeName := JSN.FindPath('instruments[' + inttostr(i) + '].baseTypeName').AsString;
+               if JSN.FindPath('instruments[' + inttostr(i) + '].rateSpreadPct') <> nil then
+                  b_output.b_instruments[i].b_rateSpreadPct := UnitsNanoToDouble(JSN.FindPath('instruments[' + inttostr(i) + '].rateSpreadPct.units').AsInt64 , JSN.FindPath('instruments[' + inttostr(i) + '].rateSpreadPct.nano').AsInt64);
+
                if JSN.FindPath('instruments[' + inttostr(i) + '].dlongClient') <> nil then
                   b_output.b_instruments[i].b_dlongClient := UnitsNanoToDouble(JSN.FindPath('instruments[' + inttostr(i) + '].dlongClient.units').AsInt64 , JSN.FindPath('instruments[' + inttostr(i) + '].dlongClient.nano').AsInt64);
                if JSN.FindPath('instruments[' + inttostr(i) + '].dshortClient') <> nil then
@@ -3734,6 +3788,8 @@ begin
                      b_output.b_instruments[i].b_ratings[k].b_forecast := JSN.FindPath('instruments[' + inttostr(i) + '].ratings[' + inttostr(k) + '].forecast').AsString;
                   if JSN.FindPath('instruments[' + inttostr(i) + '].ratings[' + inttostr(k) + '].isUnderWatch') <> nil then
                      b_output.b_instruments[i].b_ratings[k].b_isUnderWatch := JSN.FindPath('instruments[' + inttostr(i) + '].ratings[' + inttostr(k) + '].isUnderWatch').AsBoolean;
+                  if JSN.FindPath('instruments[' + inttostr(i) + '].ratings[' + inttostr(k) + '].pressReleaseLink') <> nil then
+                     b_output.b_instruments[i].b_ratings[k].b_pressReleaseLink := JSN.FindPath('instruments[' + inttostr(i) + '].ratings[' + inttostr(k) + '].pressReleaseLink').AsString;
                   inc(k);
                end;
 
@@ -4422,6 +4478,7 @@ begin
             bb_output.bb_instrument.b_blockedTcaFlag := JSN.FindPath('instrument.blockedTcaFlag').AsBoolean;
             bb_output.bb_instrument.b_subordinatedFlag := JSN.FindPath('instrument.subordinatedFlag').AsBoolean;
             bb_output.bb_instrument.b_liquidityFlag := JSN.FindPath('instrument.liquidityFlag').AsBoolean;
+            bb_output.bb_instrument.b_indexedNominalFlag := JSN.FindPath('instrument.indexedNominalFlag').AsBoolean;
             if JSN.FindPath('instrument.first1minCandleDate') <> nil then
                bb_output.bb_instrument.b_first1minCandleDate := JSN.FindPath('instrument.first1minCandleDate').AsString;
             if JSN.FindPath('instrument.first1dayCandleDate') <> nil then
@@ -4433,6 +4490,10 @@ begin
             bb_output.bb_instrument.b_bondType := JSN.FindPath('instrument.bondType').AsString;
             if JSN.FindPath('instrument.callDate') <> nil then
                bb_output.bb_instrument.b_callDate := JSN.FindPath('instrument.callDate').AsString;
+            if JSN.FindPath('instrument.baseTypeName') <> nil then
+               bb_output.bb_instrument.b_baseTypeName := JSN.FindPath('instrument.baseTypeName').AsString;
+            if JSN.FindPath('instrument.rateSpreadPct') <> nil then
+               bb_output.bb_instrument.b_rateSpreadPct := UnitsNanoToDouble(JSN.FindPath('instrument.rateSpreadPct.units').AsInt64 , JSN.FindPath('instrument.rateSpreadPct.nano').AsInt64);
             if JSN.FindPath('instrument.dlongClient') <> nil then
                bb_output.bb_instrument.b_dlongClient := UnitsNanoToDouble(JSN.FindPath('instrument.dlongClient.units').AsInt64 , JSN.FindPath('instrument.dlongClient.nano').AsInt64);
             if JSN.FindPath('instrument.dshortClient') <> nil then
@@ -4459,6 +4520,7 @@ begin
                bb_output.bb_instrument.b_ratings[j].b_ratingDate := JSN.FindPath('instrument.ratings[' + inttostr(j) + '].ratingDate').AsString;
                bb_output.bb_instrument.b_ratings[j].b_forecast := JSN.FindPath('instrument.ratings[' + inttostr(j) + '].forecast').AsString;
                bb_output.bb_instrument.b_ratings[j].b_isUnderWatch := JSN.FindPath('instrument.ratings[' + inttostr(j) + '].isUnderWatch').AsBoolean;
+               bb_output.bb_instrument.b_ratings[j].b_pressReleaseLink := JSN.FindPath('instrument.ratings[' + inttostr(j) + '].pressReleaseLink').AsString;
                inc(j);
             end;
 
@@ -5453,6 +5515,9 @@ begin
       json_base := TJSONObject.Create;
 
       if go_input.go_accountId <> '' then json_base.Add('accountId', go_input.go_accountId);
+      if go_input.go_advancedFilters.go_from <> '' then json_base.Add('advancedFilters.from', go_input.go_advancedFilters.go_from);
+      if go_input.go_advancedFilters.go_to <> '' then json_base.Add('advancedFilters.to', go_input.go_advancedFilters.go_to);
+      if go_input.go_advancedFilters.go_executionStatus <> '' then json_base.Add('advancedFilters.executionStatus', go_input.go_advancedFilters.go_executionStatus);
 
       if not go_input.go_is_sandbox_flag then
          endpoint_url := url_prod + 'OrdersService/GetOrders'
@@ -5543,6 +5608,9 @@ begin
                go_output.go_orders[i].go_orderDate := JSN.FindPath('orders[' + inttostr(i) + '].orderDate').AsString;
                go_output.go_orders[i].go_instrumentUid := JSN.FindPath('orders[' + inttostr(i) + '].instrumentUid').AsString;
                go_output.go_orders[i].go_orderRequestId := JSN.FindPath('orders[' + inttostr(i) + '].orderRequestId').AsString;
+               go_output.go_orders[i].go_ticker := JSN.FindPath('orders[' + inttostr(i) + '].ticker').AsString;
+               go_output.go_orders[i].go_classCode := JSN.FindPath('orders[' + inttostr(i) + '].classCode').AsString;
+               go_output.go_orders[i].go_clientInfo := JSN.FindPath('orders[' + inttostr(i) + '].clientInfo').AsString;
                inc(i);
             end;
          end;
@@ -5838,6 +5906,9 @@ begin
             gos_output.gos_orderDate := JSN.FindPath('orderDate').AsString;
             gos_output.gos_instrumentUid := JSN.FindPath('instrumentUid').AsString;
             gos_output.gos_orderRequestId := JSN.FindPath('orderRequestId').AsString;
+            gos_output.gos_ticker := JSN.FindPath('ticker').AsString;
+            gos_output.gos_classCode := JSN.FindPath('classCode').AsString;
+            gos_output.gos_clientInfo := JSN.FindPath('clientInfo').AsString;
 
             json_output_array := TJSONArray(JSN.FindPath('stages'));
             stages_count := json_output_array.Count;
@@ -6068,6 +6139,7 @@ begin
       if po_input.po_timeInForce <> '' then json_base.Add('timeInForce', po_input.po_timeInForce);
       if po_input.po_priceType <> '' then json_base.Add('priceType', po_input.po_priceType);
       if po_input.po_confirmMarginTrade <> false then json_base.Add('confirmMarginTrade', po_input.po_confirmMarginTrade);
+      if po_input.po_clientInfo <> '' then json_base.Add('clientInfo', po_input.po_clientInfo);
 
       if not po_input.po_is_sandbox_flag then
          endpoint_url := url_prod + 'OrdersService/PostOrder'
@@ -6191,6 +6263,7 @@ begin
       if poa_input.poa_timeInForce <> '' then json_base.Add('timeInForce', poa_input.poa_timeInForce);
       if poa_input.poa_priceType <> '' then json_base.Add('priceType', poa_input.poa_priceType);
       if poa_input.poa_confirmMarginTrade <> false then json_base.Add('confirmMarginTrade', poa_input.poa_confirmMarginTrade);
+      if poa_input.poa_clientInfo <> '' then json_base.Add('clientInfo', poa_input.poa_clientInfo);
 
       if not poa_input.poa_is_sandbox_flag then
          endpoint_url := url_prod + 'OrdersService/PostOrderAsync'
@@ -6528,6 +6601,7 @@ begin
       if pso_input.pso_orderId <> '' then json_base.Add('orderId', pso_input.pso_orderId);
       if pso_input.pso_confirmMarginTrade <> false then json_base.Add('confirmMarginTrade', pso_input.pso_confirmMarginTrade);
       if pso_input.pso_instantExecution <> false then json_base.Add('instantExecution', pso_input.pso_instantExecution);
+      if pso_input.pso_keepOnPositionClose <> false then json_base.Add('keepOnPositionClose', pso_input.pso_keepOnPositionClose);
 
       json_request := json_base.AsJSON;
 
@@ -6685,6 +6759,14 @@ begin
                gso_output.gso_stopOrders[i].gso_exchangeOrderType := JSN.FindPath('stopOrders[' + inttostr(i) + '].exchangeOrderType').AsString;
                if JSN.FindPath('stopOrders[' + inttostr(i) + '].exchangeOrderId') <> nil then
                   gso_output.gso_stopOrders[i].gso_exchangeOrderId := JSN.FindPath('stopOrders[' + inttostr(i) + '].exchangeOrderId').AsString;
+               if JSN.FindPath('stopOrders[' + inttostr(i) + '].ticker') <> nil then
+                  gso_output.gso_stopOrders[i].gso_ticker := JSN.FindPath('stopOrders[' + inttostr(i) + '].ticker').AsString;
+               if JSN.FindPath('stopOrders[' + inttostr(i) + '].classCode') <> nil then
+                  gso_output.gso_stopOrders[i].gso_classCode := JSN.FindPath('stopOrders[' + inttostr(i) + '].classCode').AsString;
+               if JSN.FindPath('stopOrders[' + inttostr(i) + '].instantExecution') <> nil then
+                  gso_output.gso_stopOrders[i].gso_instantExecution := JSN.FindPath('stopOrders[' + inttostr(i) + '].instantExecution').AsBoolean;
+               if JSN.FindPath('stopOrders[' + inttostr(i) + '].keepOnPositionClose') <> nil then
+                  gso_output.gso_stopOrders[i].gso_keepOnPositionClose := JSN.FindPath('stopOrders[' + inttostr(i) + '].keepOnPositionClose').AsBoolean;
                inc(i);
             end;
          end;
@@ -12071,8 +12153,10 @@ begin
 
       json_base := TJSONObject.Create;
 
+      if d_input.d_instrumentStatus <> '' then json_base.Add('instrumentStatus', d_input.d_instrumentStatus);
+
       endpoint_url := url_prod + 'InstrumentsService/Dfas';
-      json_request := '{}';
+      json_request := json_base.AsJSON;
 
       InitSSLInterface;
       Client := TFPHttpClient.Create(nil);
@@ -12163,11 +12247,6 @@ begin
                   d_output.d_instruments[i].db_couponPaymentDate := JSN.FindPath('instruments[' + inttostr(i) + '].couponPaymentDate').AsString;
                if JSN.FindPath('instruments[' + inttostr(i) + '].aciValue') <> nil then
                   d_output.d_instruments[i].db_aciValue := UnitsNanoToDouble(JSN.FindPath('instruments[' + inttostr(i) + '].aciValue.units').AsInt64 , JSN.FindPath('instruments[' + inttostr(i) + '].aciValue.nano').AsInt64);
-
-
-
-
-
 
                inc(i);
             end;
@@ -12298,5 +12377,96 @@ begin
    end;
 end;
 
+procedure CancelOrders (cos_input : cos_request; out cos_output : cos_response);
+var
+   JSN: TJSONData;
+   instrumentIds_input_array, orderId_input_array : TJSONArray;
+   endpoint_url, json_output_struct, json_request : string;
+   Client: TFPHttpClient;
+   Response: TStringStream;
+   status_code, instrumentIds_count, orderId_count, i, j : int64;
+   json_base : TJSONObject;
+begin
+   try
+      if requests_limit.OrdersService_limit.h_ratelimit_remaining <= 1 then begin
+         Sleep(requests_limit.OrdersService_limit.h_ratelimit_reset * 1000);
+         requests_limit.OrdersService_limit.h_ratelimit_remaining := requests_limit.OrdersService_limit.h_ratelimit_limit - 1;
+      end;
+
+      json_base := TJSONObject.Create;
+      instrumentIds_input_array := TJSONArray.Create;
+      orderId_input_array := TJSONArray.Create;
+
+      endpoint_url := url_prod + 'OrdersService/CancelOrders';
+
+      instrumentIds_count := high(cos_input.cos_instrumentIds);
+      orderId_count := high(cos_input.cos_orderId);
+
+      if cos_input.cos_accountId <> '' then json_base.Add('accountId', cos_input.cos_accountId);
+      if cos_input.cos_idempotencyKey <> '' then json_base.Add('idempotencyKey', cos_input.cos_idempotencyKey);
+
+      for i := 0 to instrumentIds_count do begin
+         instrumentIds_input_array.add(cos_input.cos_instrumentIds[i]);
+      end;
+      json_base.Add('instrumentIds', instrumentIds_input_array);
+
+      if cos_input.cos_direction <> '' then json_base.Add('direction', cos_input.cos_direction);
+
+      for j := 0 to orderId_count do begin
+         orderId_input_array.add(cos_input.cos_orderId[j]);
+      end;
+      json_base.Add('orderId', orderId_input_array);
+
+      if cos_input.cos_orderIdType <> '' then json_base.Add('orderIdType', cos_input.cos_orderIdType);
+
+      json_request := json_base.AsJSON;
+
+      InitSSLInterface;
+      Client := TFPHttpClient.Create(nil);
+      Client.AllowRedirect:=true;
+      Client.AddHeader('Content-Type', 'application/json');
+      Client.AddHeader('Accept', 'application/json');
+      Client.AddHeader('x-app-name', 'gitgetgotgat.TinvestSDK');
+      Client.AddHeader('Authorization', 'Bearer ' + cos_input.cos_token);
+
+      Client.AllowRedirect := true;
+      Client.RequestBody := TRawByteStringStream.Create(json_request);
+      Response := TStringStream.Create('');
+
+      try
+         Client.Post(endpoint_url, Response);
+      except on E: Exception do
+         cos_output := default(cos_response);
+      end;
+
+      requests_limit.OrdersService_limit := ParseHeaders(Client.ResponseHeaders.Text);
+      cos_output.cos_x_tracking_id := requests_limit.OrdersService_limit.h_tracking_id;
+
+      status_code := Client.ResponseStatusCode;
+      if status_code <> 0 then begin
+
+         SetString(json_output_struct,pchar(Response.Bytes),high(Response.Bytes));
+
+         JSN := GetJSON(json_output_struct);
+
+         if JSN.FindPath('description') <> nil then begin
+            cos_output.cos_error_code := JSN.FindPath('code').AsInt64;
+            cos_output.cos_error_message := JSN.FindPath('message').AsString;
+            cos_output.cos_error_description := JSN.FindPath('description').AsInt64;
+         end;
+
+         if cos_output.cos_error_description = 0 then begin
+            cos_output.cos_orderRequestId := JSN.FindPath('orderRequestId').AsString;
+         end;
+
+      end;
+   finally
+      Client.RequestBody.Free;
+      Client.Free;
+      Response.Free;
+      json_base.Free;
+      if status_code <> 0 then JSN.Free;
+   end;
+end;
 end.
 
